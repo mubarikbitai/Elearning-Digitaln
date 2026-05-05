@@ -1,0 +1,100 @@
+import os
+from zipfile import ZipFile, ZIP_DEFLATED
+
+base_dir = "/mnt/data/elearning_ok"
+zip_path = "/mnt/data/elearning_ok.zip"
+
+def w(p, c):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(c)
+
+# structure
+for d in ["config","auth","admin","siswa","uploads"]:
+    os.makedirs(os.path.join(base_dir,d), exist_ok=True)
+
+w(base_dir+"/config/koneksi.php","""<?php
+$conn=mysqli_connect("localhost","root","","elearning");
+?>""")
+
+w(base_dir+"/index.php","<?php header('Location: auth/login.php'); ?>")
+
+w(base_dir+"/auth/login.php","""<?php
+session_start();
+include '../config/koneksi.php';
+if(isset($_POST['login'])){
+$u=$_POST['username'];$p=$_POST['password'];
+$d=mysqli_query($conn,"SELECT * FROM users WHERE username='$u' AND password='$p'");
+if(mysqli_num_rows($d)>0){
+$r=mysqli_fetch_assoc($d);
+$_SESSION['username']=$u;
+$_SESSION['role']=$r['role'];
+if($r['role']=='admin'){header('location:../admin/dashboard.php');}
+else{header('location:../siswa/dashboard.php');}
+}else echo "Login gagal";
+}
+?>
+<form method="post">
+<input name="username"><br>
+<input name="password" type="password"><br>
+<button name="login">Login</button>
+</form>""")
+
+w(base_dir+"/auth/logout.php","<?php session_start();session_destroy();header('location:login.php');?>")
+
+w(base_dir+"/admin/dashboard.php","""<?php session_start(); ?>
+<h2>Admin</h2>
+<a href="materi.php">Materi</a> |
+<a href="nilai.php">Nilai</a> |
+<a href="../auth/logout.php">Logout</a>
+""")
+
+w(base_dir+"/admin/materi.php","""<?php
+include '../config/koneksi.php';
+if(isset($_POST['upload'])){
+$f=$_FILES['file']['name'];
+move_uploaded_file($_FILES['file']['tmp_name'],"../uploads/".$f);
+mysqli_query($conn,"INSERT INTO materi VALUES('','Materi','','$f')");
+}
+?>
+<form method="post" enctype="multipart/form-data">
+<input type="file" name="file">
+<button name="upload">Upload</button>
+</form>""")
+
+w(base_dir+"/siswa/dashboard.php","""<?php session_start(); ?>
+<h2>Siswa</h2>
+<a href="tugas.php">Upload</a>
+<a href="../auth/logout.php">Logout</a>
+""")
+
+w(base_dir+"/siswa/tugas.php","""<?php
+session_start();
+include '../config/koneksi.php';
+if(isset($_POST['kirim'])){
+$f=$_FILES['file']['name'];
+move_uploaded_file($_FILES['file']['tmp_name'],"../uploads/".$f);
+mysqli_query($conn,"INSERT INTO tugas VALUES('','$_SESSION[username]','$f','0')");
+}
+?>
+<form method="post" enctype="multipart/form-data">
+<input type="file" name="file">
+<button name="kirim">Kirim</button>
+</form>""")
+
+w(base_dir+"/database.sql","""CREATE DATABASE elearning;
+USE elearning;
+CREATE TABLE users(id INT AUTO_INCREMENT PRIMARY KEY,username VARCHAR(50),password VARCHAR(50),role VARCHAR(10));
+CREATE TABLE materi(id INT AUTO_INCREMENT PRIMARY KEY,judul VARCHAR(50),deskripsi TEXT,file VARCHAR(50));
+CREATE TABLE tugas(id INT AUTO_INCREMENT PRIMARY KEY,siswa VARCHAR(50),file VARCHAR(50),nilai INT);
+INSERT INTO users VALUES(1,'admin','123','admin'),(2,'siswa','123','siswa');
+""")
+
+# zip
+with ZipFile(zip_path,'w',ZIP_DEFLATED) as z:
+    for root,_,files in os.walk(base_dir):
+        for f in files:
+            full=os.path.join(root,f)
+            z.write(full, os.path.relpath(full, base_dir))
+
+zip_path
